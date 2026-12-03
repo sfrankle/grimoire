@@ -32,11 +32,14 @@ assert_exit 2 "bad source exits 2" -- bash "$LEDGER" add 2026-03-05 1 Admin x gu
 assert_exit 2 "empty description exits 2" -- bash "$LEDGER" add 2026-03-05 1 Admin " " manual
 assert_exit 2 "bad date exits 2" -- bash "$LEDGER" add 5-3-2026 1 Admin x manual
 mkdir "$HOME/drive/Hours/.ledger.lock"
-assert_exit 5 "held lock exits 5" -- env HOURS_LOCK_TRIES=1 bash "$LEDGER" add 2026-03-05 1 Admin x manual
+assert_exit 5 "held lock exits 5" -- env HOURGLASS_LOCK_TRIES=1 bash "$LEDGER" add 2026-03-05 1 Admin x manual
 rmdir "$HOME/drive/Hours/.ledger.lock"
 assert_eq "$before" "$(cat "$L")" "failed adds write nothing"
 
-jq '.ledger_dir = "~/missing/Hours"' "$HOURS_DIR/config.json" > "$T/c" && mv "$T/c" "$HOURS_DIR/config.json"
+jq 'del(.target_hours)' "$HOURGLASS_DIR/config.json" > "$T/c" && mv "$T/c" "$HOURGLASS_DIR/config.json"
+assert_contains "$(bash "$LEDGER" total 2026)" "2026: 3.5h counted" "no target shows the plain total"
+
+jq '.ledger_dir = "~/missing/Hours"' "$HOURGLASS_DIR/config.json" > "$T/c" && mv "$T/c" "$HOURGLASS_DIR/config.json"
 assert_exit 3 "missing ledger parent exits 3" -- bash "$LEDGER" add 2026-03-05 1 Admin x manual
 assert_eq "no" "$([ -e "$HOME/missing" ] && echo yes || echo no)" "no stray folders created"
 finish

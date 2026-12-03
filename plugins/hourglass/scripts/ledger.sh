@@ -3,8 +3,8 @@
 # Usage:
 #   ledger.sh add <YYYY-MM-DD> <hours> <bucket> <description> <ping|manual>
 #   ledger.sh show <from YYYY-MM-DD> <to YYYY-MM-DD>   rows in the range, as written
-#   ledger.sh total [year]                             hours per bucket and the counted total against target_hours
-# Reads HOURS_DIR and HOURS_LOCK_TRIES (tries a tenth of a second apart, default 50).
+#   ledger.sh total [year]                             hours per bucket and the counted total, against target_hours when set
+# Reads HOURGLASS_DIR and HOURGLASS_LOCK_TRIES (tries a tenth of a second apart, default 50).
 # Exit codes: 0 ok, 2 bad arguments, 3 missing config, jq or ledger_dir, 5 ledger locked by another writer.
 set -u
 
@@ -17,10 +17,6 @@ HEADER="date,hours,bucket,description,source"
 usage() {
   sed -n '3,6p' "${BASH_SOURCE[0]}" | sed 's/^# //' >&2
   exit 2
-}
-
-valid_date() {
-  [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
 }
 
 # Quote a CSV field: double the quotes, wrap in quotes, newlines become spaces.
@@ -52,13 +48,9 @@ rows() {
     }' "$@"
 }
 
-ledger_root() {
-  expand_tilde "$(config_get .ledger_dir "")"
-}
-
 cmd_add() {
   [ "$#" -eq 5 ] || usage
-  local date="$1" hours="$2" bucket="$3" desc="$4" source="$5" dir file tries i
+  local date="$1" hours="$2" bucket="$3" desc="$4" source="$5" dir file row tries i
   valid_date "$date" || { echo "bad date: $date" >&2; exit 2; }
   if ! [[ "$hours" =~ ^[0-9]+(\.[0-9]+)?$ ]] || ! awk -v h="$hours" 'BEGIN { exit !(h > 0 && h <= 24) }'; then
     echo "hours must be a number above 0 and at most 24: $hours" >&2
@@ -69,15 +61,17 @@ cmd_add() {
   case "$source" in ping | manual) ;; *) echo "source must be ping or manual" >&2; exit 2 ;; esac
 
   dir="$(ledger_root)"
-  [ -n "$dir" ] || { echo "ledger_dir is not set in $(config_file)" >&2; exit 3; }
+  [ -n "$dir" ] || { echo "ledger_dir is not set in $CONFIG" >&2; exit 3; }
   # The parent must exist, so a typo in ledger_dir never creates a stray folder tree.
   [ -d "$(dirname "$dir")" ] || { echo "parent of ledger_dir does not exist: $dir" >&2; exit 3; }
   mkdir -p "$dir" || exit 3
   file="$dir/${date%%-*}.csv"
+  # Built before taking the lock, so nothing slow runs while other sessions wait.
+  row="$date,$hours,$(csv_field "$bucket"),$(csv_field "$desc"),$source"
 
   # Global, so the EXIT trap can still read it after this function returns.
   LOCK="$dir/.ledger.lock"
-  tries="${HOURS_LOCK_TRIES:-50}"
+  tries="${HOURGLASS_LOCK_TRIES:-50}"
   i=0
   until mkdir "$LOCK" 2>/dev/null; do
     i=$((i + 1))
@@ -87,7 +81,7 @@ cmd_add() {
   trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
   [ -s "$file" ] || printf '%s\n' "$HEADER" > "$file"
-  printf '%s,%s,%s,%s,%s\n' "$date" "$hours" "$(csv_field "$bucket")" "$(csv_field "$desc")" "$source" >> "$file"
+  printf '%s\n' "$row" >> "$file"
   printf 'Added %s %sh %s\n' "$date" "$hours" "$bucket"
 }
 
@@ -108,12 +102,12 @@ cmd_total() {
   [[ "$year" =~ ^[0-9]{4}$ ]] || usage
   dir="$(ledger_root)"
   file="$dir/$year.csv"
-  target="$(config_get .target_hours 1225)"
+  target="$(config_get .target_hours 0)"
   # Names of buckets marked "counts": false, and the prefix their subfolder names start with.
-  names="$(jq -r '[.buckets[]? | select(.counts == false) | .name] | join("\t")' "$(config_file)")"
-  prefixes="$(jq -r '[.buckets[]? | select(.counts == false) | .subfolders // empty | split("{}")[0] | select(length > 0)] | join("\t")' "$(config_file)")"
+  names="$(jq -r '[.buckets[]? | select(.counts == false) | .name] | join("\t")' "$CONFIG")"
+  prefixes="$(jq -r '[.buckets[]? | select(.counts == false) | .subfolders // empty | split("{}")[0] | select(length > 0)] | join("\t")' "$CONFIG")"
   if [ ! -f "$file" ]; then
-    printf '%s: 0h of %s\n' "$year" "$target"
+    if [ "$target" = 0 ]; then printf '%s: 0h\n' "$year"; else printf '%s: 0h of %s\n' "$year" "$target"; fi
     return 0
   fi
   rows "$file" | awk -F '\t' -v year="$year" -v target="$target" -v names="$names" -v prefixes="$prefixes" '
@@ -128,14 +122,14 @@ cmd_total() {
     }
     { h[$3] += $2; if (counts($3)) total += $2; else other += $2 }
     END {
-      printf "%s: %sh of %s counted (%.0f%%)\n", year, total + 0, target, (target > 0 ? 100 * total / target : 0)
+      if (target > 0) printf "%s: %sh of %s counted (%.0f%%)\n", year, total + 0, target, 100 * total / target
+      else printf "%s: %sh counted\n", year, total + 0
       if (other > 0) printf "Not counted: %sh\n", other
       for (b in h) printf "  %s %sh%s\n", b, h[b], (counts(b) ? "" : " (not counted)")
     }'
 }
 
-need_jq || { echo "hours needs jq" >&2; exit 3; }
-[ -f "$(config_file)" ] || { echo "No config at $(config_file)" >&2; exit 3; }
+require_config
 [ "$#" -ge 1 ] || usage
 cmd="$1"
 shift

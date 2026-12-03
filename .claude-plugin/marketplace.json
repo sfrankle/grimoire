@@ -32,8 +32,8 @@
       "description": "Give multi-session work a home your agent finds on its own."
     },
     {
-      "name": "hours",
-      "source": "./plugins/hours",
+      "name": "hourglass",
+      "source": "./plugins/hourglass",
       "description": "Hooks log when you work in mapped folders; a weekly check turns the pings into a confirmed hours ledger."
     }
   ]

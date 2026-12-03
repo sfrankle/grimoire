@@ -1,5 +1,5 @@
 {
-  "name": "hours",
+  "name": "hourglass",
   "version": "0.1.0",
   "description": "Hooks log when you work in mapped folders; a weekly check turns the pings into a confirmed hours ledger.",
   "author": { "name": "sfrankle" },

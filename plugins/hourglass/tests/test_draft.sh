@@ -3,7 +3,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=assert.sh
 . "$here/assert.sh"
 setup
-P="$HOURS_DIR/pings.jsonl"
+P="$HOURGLASS_DIR/pings.jsonl"
 # 2026-03-02 is a Monday; times are UTC.
 day=1772409600
 ping() { printf '{"ts":%s,"bucket":"%s","hint":"%s"}\n' "$((day + $1 * 60))" "$2" "${3:-}" >> "$P"; }

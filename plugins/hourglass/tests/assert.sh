@@ -34,13 +34,13 @@ LEDGER="$ROOT/scripts/ledger.sh"
 TMPS=""
 export TZ=UTC
 
-# setup: fresh HOME and hours dir with a config; sets T, HOME and HOURS_DIR.
+# setup: fresh HOME and hours dir with a config; sets T, HOME and HOURGLASS_DIR.
 setup() {
   T="$(mktemp -d)"
   TMPS="$TMPS $T"
-  export HOME="$T/home" HOURS_DIR="$T/hours"
-  mkdir -p "$HOME/admin/sub" "$HOME/clients/bakery/drawings" "$HOME/course" "$HOME/other" "$HOME/drive" "$HOURS_DIR"
-  cat > "$HOURS_DIR/config.json" <<JSON
+  export HOME="$T/home" HOURGLASS_DIR="$T/hours"
+  mkdir -p "$HOME/admin/sub" "$HOME/clients/bakery/drawings" "$HOME/course" "$HOME/other" "$HOME/drive" "$HOURGLASS_DIR"
+  cat > "$HOURGLASS_DIR/config.json" <<JSON
 {
   "version": 1,
   "ledger_dir": "~/drive/Hours",

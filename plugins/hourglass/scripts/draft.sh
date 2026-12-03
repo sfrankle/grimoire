@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Turns raw pings into a draft of blocks and hours per day, for the user to confirm.
 # Usage: draft.sh <from YYYY-MM-DD> <to YYYY-MM-DD>
-# Reads HOURS_DIR; dates are the machine's local time.
+# Reads the config's pings_dir; dates are the machine's local time.
 #
 # Each ping counts as work until the next ping in the same bucket when that comes within gap_minutes,
 # otherwise for tail_minutes.
@@ -14,20 +14,15 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 . "$here/lib.sh"
 
-valid_date() {
-  [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
-}
-
 if [ "$#" -ne 2 ] || ! valid_date "$1" || ! valid_date "$2"; then
   echo "usage: draft.sh <from YYYY-MM-DD> <to YYYY-MM-DD>" >&2
   exit 2
 fi
-need_jq || { echo "hours needs jq" >&2; exit 3; }
-[ -f "$(config_file)" ] || { echo "No config at $(config_file)" >&2; exit 3; }
+require_config
 
 gap="$(config_get .gap_minutes 15)"
 tail_min="$(config_get .tail_minutes 5)"
-pings="$(hours_dir)/pings.jsonl"
+pings="$(pings_file)"
 
 if [ ! -s "$pings" ]; then
   printf 'No pings between %s and %s.\n' "$1" "$2"
@@ -35,14 +30,14 @@ if [ ! -s "$pings" ]; then
 fi
 
 # Lines that are not JSON objects are skipped rather than failing the whole draft.
-jq -R 'fromjson? | objects' "$pings" | jq -s -r --arg from "$1" --arg to "$2" --argjson gap "$gap" --argjson tail "$tail_min" '
+jq -nR -r --arg from "$1" --arg to "$2" --argjson gap "$gap" --argjson tail "$tail_min" '
   def day: strflocaltime("%Y-%m-%d");
   def hm: strflocaltime("%H:%M");
   def quarters: (. / 15 | round) / 4;
   # Minutes to a quarter-hour figure; work too short to round up still shows.
   def fmt: if . > 0 and quarters == 0 then "<0.25h" else (quarters | tostring) + "h" end;
 
-  [ .[] | select((.ts | type) == "number" and (.bucket | type) == "string")
+  [ inputs | fromjson? | objects | select((.ts | type) == "number" and (.bucket | type) == "string")
         | select((.ts | day) >= $from and (.ts | day) <= $to) ] as $pings
 
   # Intervals: one per ping, ending at the next ping in its bucket or after the tail.
@@ -81,4 +76,4 @@ jq -R 'fromjson? | objects' "$pings" | jq -s -r --arg from "$1" --arg to "$2" --
       | join("\n") )
     + "\n\nWeek: "
     + ( [ $days[][] ] | group_by(.bucket) | map("\(.[0].bucket) \(map(.share) | add | fmt)") | join(", ") )
-    end'
+    end' "$pings"
