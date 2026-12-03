@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "ledger_dir": "~/Drive/Business/Hours",
+  "target_hours": 1225,
+  "gap_minutes": 15,
+  "tail_minutes": 5,
+  "buckets": [
+    { "name": "Admin", "paths": ["~/Projects/acme-admin"] },
+    { "name": "Client work", "paths": ["~/Clients"], "subfolders": "Client: {}" },
+    { "name": "Website", "paths": ["~/code/acme-site"] },
+    { "name": "Course", "paths": ["~/Projects/evening-course"], "counts": false },
+    { "name": "Acquisition" }
+  ]
+}
