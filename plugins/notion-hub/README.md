@@ -55,7 +55,7 @@ Privacy is stricter with topics on:
 - A page with no topic is hidden too, and refresh names it so you can tag it.
 - Private pages never appear in a skill, and its lookup filters them out.
   In your private folders, session start lists them as before.
-- Refresh stops when the topic or visibility column is missing, and warns when no page is marked private.
+- Refresh stops when the topic or visibility column is missing, and names any private value that no page uses, since renaming one in Notion makes its pages shared.
 
 This keeps private pages out of what Claude is shown.
 It is not access control: the connector can still find them if Claude searches Notion directly.

@@ -20,7 +20,7 @@ stage_skills() {
     name="$(jq -r .name <<<"$skill")"
     mkdir "$3/$name" || return 1
     jq -r .text <<<"$skill" > "$3/$name/SKILL.md" || return 1
-    printf '%s\n' "$2" > "$3/$name/.notion-hub" || return 1
+    real_dir "$2" > "$3/$name/.notion-hub" || return 1
     printf '%s\n' "$name"
   done <<<"$list"
 }
@@ -32,36 +32,86 @@ skill_owner() {
   return 0
 }
 
-# Print the first folder in the way: one that has a wanted name but was not generated from this hub.
+# Print a folder's real path, or the path as given when it does not exist.
+real_dir() {
+  (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"
+}
+
+# Return 0 when a skill was generated from this hub, or from a hub that no longer exists.
+# Usage: replaceable <skill dir> <hub dir>
+replaceable() {
+  local owner
+  owner="$(skill_owner "$1")"
+  [ -n "$owner" ] || return 1
+  [ ! -f "$owner/config.json" ] || [ "$(real_dir "$owner")" = "$(real_dir "$2")" ]
+}
+
+# Print the first folder in the way: one that has a wanted name but is not ours to replace.
 # Usage: taken_skill <hub dir> <names, one per line>
 taken_skill() {
   local name path
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     path="$(skills_dir)/$name"
-    if { [ -e "$path" ] || [ -L "$path" ]; } && [ "$(skill_owner "$path")" != "$1" ]; then
+    if { [ -e "$path" ] || [ -L "$path" ]; } && ! replaceable "$path" "$1"; then
       printf '%s\n' "$path"
       return 0
     fi
   done <<<"$2"
 }
 
-# Delete this hub's generated skills, and those of hubs that no longer exist, then move the staged ones in.
-# An empty <stage> only deletes.
-# Usage: swap_skills <hub dir> <stage>
+# Where swap_skills sets the old skills aside; empty when there is nothing to put back.
+SWAP_OLD=""
+
+# Swap in the staged skills and the new index together.
+# This hub's old skills, and those of hubs that no longer exist, are set aside first and deleted last.
+# When it returns 1 or is interrupted, call undo_swap to put them back.
+# An empty <stage> only removes skills.
+# Usage: swap_skills <hub dir> <stage> <new index>
 swap_skills() {
-  local path owner
+  local path
   for path in "$(skills_dir)"/*; do
     [ -d "$path" ] || continue
-    owner="$(skill_owner "$path")"
-    [ -n "$owner" ] || continue
-    if [ "$owner" = "$1" ] || [ ! -f "$owner/config.json" ]; then
-      rm -rf "$path" || return 1
+    replaceable "$path" "$1" || continue
+    if [ -z "$SWAP_OLD" ]; then
+      SWAP_OLD="$(mktemp -d "$(skills_dir)/.notion-hub-old.XXXXXX")" || return 1
+    fi
+    mv "$path" "$SWAP_OLD/" || return 1
+  done
+  if [ -n "$2" ]; then
+    for path in "$2"/*; do
+      [ -d "$path" ] || continue
+      mv "$path" "$(skills_dir)/" || return 1
+    done
+  fi
+  mv "$3" "$1/index.md" || return 1
+  drop_old_skills
+}
+
+# Delete the skills swap_skills set aside.
+drop_old_skills() {
+  [ -z "$SWAP_OLD" ] || rm -rf "$SWAP_OLD"
+  SWAP_OLD=""
+}
+
+# Take out the new skills that were already moved in, then put the old ones back.
+# Does nothing when no swap was started. If a skill can't be put back, says where it is.
+# Usage: undo_swap <stage> <names, one per line>
+undo_swap() {
+  local name path
+  # A name that is no longer in the stage was moved in.
+  if [ -n "$1" ]; then
+    while IFS= read -r name; do
+      [ -z "$name" ] || [ -d "$1/$name" ] || rm -rf "$(skills_dir)/${name:?}"
+    done <<<"$2"
+  fi
+  [ -n "$SWAP_OLD" ] || return 0
+  for path in "$SWAP_OLD"/*; do
+    [ -d "$path" ] || continue
+    if ! mv "$path" "$(skills_dir)/"; then
+      printf 'build-index: could not restore the old topic skills; they are in %s.\n' "$SWAP_OLD" >&2
+      return 1
     fi
   done
-  [ -n "$2" ] || return 0
-  for path in "$2"/*; do
-    [ -d "$path" ] || continue
-    mv "$path" "$(skills_dir)/" || return 1
-  done
+  drop_old_skills
 }

@@ -31,6 +31,7 @@ $cfg[0] as $c
         edit: (if hit(prop("edit"); $v.edit.small_edits) then "edit"
                elif hit(prop("edit"); $v.edit.agent_owned) then "own" else "ro" end),
         private: ($marked or $untagged),
+        private_values: [$vis[] | select(among($c.scopes.private_values))],
         untagged: ($untagged and ($marked | not)),
         url: ((.url // "") | norm) }
   ]

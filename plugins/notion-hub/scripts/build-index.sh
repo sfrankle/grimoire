@@ -38,20 +38,27 @@ missing="$(jq -r --slurpfile cfg "$config" '
 tmp="$(mktemp "$dir/.index.md.XXXXXX")" || fail "cannot write to $dir."
 pages="$tmp.pages"
 stage=""
-trap 'rm -f "$tmp" "$pages"; [ -z "$stage" ] || rm -rf "$stage"' EXIT
+names=""
+
+# The new index is moved in last, so while $tmp exists the build is unfinished and any swap is undone.
+cleanup() {
+  if [ -e "$tmp" ]; then undo_swap "$stage" "$names"; else drop_old_skills; fi
+  rm -f "$tmp" "$pages"
+  [ -z "$stage" ] || rm -rf "$stage"
+}
+trap cleanup EXIT
 
 jq --slurpfile cfg "$config" -f "$here/pages.jq" "$rows" > "$pages" 2>/dev/null \
   || fail "could not map rows with the config, index left unchanged."
 
 topics_on=0
-names=""
 if [ -n "$(jq -r '.fields.topic // ""' "$config")" ]; then
   topics_on=1
   mkdir -p "$(skills_dir)" || fail "cannot write to $(skills_dir)."
   stage="$(mktemp -d "$(skills_dir)/.notion-hub.XXXXXX")" || fail "cannot write to $(skills_dir)."
   names="$(stage_skills "$pages" "$dir" "$stage")" || fail "could not write the topic skills, nothing changed."
   taken="$(taken_skill "$dir" "$names")"
-  [ -z "$taken" ] || fail "$taken already exists and is not a notion-hub skill. Rename it or the topic, nothing changed."
+  [ -z "$taken" ] || fail "$taken already exists and was not generated from this hub. Rename it or the topic, nothing changed."
 fi
 
 name="$(hub_name "$dir")"
@@ -90,17 +97,15 @@ HEADER
 count="$(grep -c '^- ' "$tmp")"
 [ "$count" -gt 0 ] || fail "no rows produced, index left unchanged."
 
-swap_skills "$dir" "$stage" || fail "could not replace the topic skills in $(skills_dir). Run the refresh again."
-mv "$tmp" "$dir/index.md" || fail "could not write index.md."
+swap_skills "$dir" "$stage" "$tmp" || fail "could not replace the index or the topic skills in $(skills_dir), nothing changed."
 printf 'Indexed %s pages.\n' "$count"
 if [ "$topics_on" = 1 ]; then
   printf 'Topic skills: %s.\n' "${list:-none}"
   untagged="$(jq -r 'map(select(.untagged) | .title) | join("; ")' "$pages")"
   [ -z "$untagged" ] || printf 'Hidden, no topic: %s.\n' "$untagged"
-  # A renamed private option would turn every private page into a shared one, so say when none matched.
-  unmarked="$(jq -r --slurpfile cfg "$config" '
-    ($cfg[0].scopes.private_values // [] | if type == "array" then . else [.] end) as $priv
-    | select(($priv | length) > 0 and (any(.[]; .private and (.untagged | not)) | not))
-    | $priv | join(", ")' "$pages")"
-  [ -z "$unmarked" ] || printf 'No page is marked private (%s). If that is unexpected, check scopes.private_values.\n' "$unmarked"
+  # A renamed private option turns its pages into shared ones, so name each private value that no page uses.
+  unused="$(jq -r --slurpfile cfg "$config" '
+    ($cfg[0].scopes.private_values // [] | if type == "array" then map(tostring) else [tostring] end) as $priv
+    | $priv - [.[].private_values[]] | join(", ")' "$pages")"
+  [ -z "$unused" ] || printf 'Private values no page uses: %s. If one was renamed in Notion, its pages are now shared: update scopes.private_values and refresh again.\n' "$unused"
 fi

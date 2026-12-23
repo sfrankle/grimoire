@@ -29,4 +29,4 @@ For each hub:
 
 
 Report one result per hub, with its id and any failure.
-Pass on what the script prints about topic skills: pages hidden because they have no topic, which the user can tag, and a warning that no page is marked private.
+Pass on what the script prints about topic skills: pages hidden because they have no topic, which the user can tag, and private values no page uses, which may mean an option was renamed and its pages are now shared.

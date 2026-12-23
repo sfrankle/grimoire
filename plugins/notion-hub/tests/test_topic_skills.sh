@@ -77,13 +77,15 @@ test_untagged_hidden() {
   assert_not_contains "$out" "Working style" "untagged: always page not reported"
 }
 
-test_no_private_pages_warns() {
+test_unused_private_value_warns() {
   setup_topics
-  assert_not_contains "$(bash "$BUILD" "$ROWS_TOPICS")" "No page is marked" "private warning: quiet when a page is marked"
+  assert_not_contains "$(bash "$BUILD" "$ROWS_TOPICS")" "Private values no page uses" "private warning: quiet when every value is used"
   patch_config '.scopes.private_values = ["Secret"]'
-  assert_contains "$(bash "$BUILD" "$ROWS_TOPICS")" "No page is marked private (Secret)." "private warning: says when no page has the private value"
+  assert_contains "$(bash "$BUILD" "$ROWS_TOPICS")" "Private values no page uses: Secret." "private warning: says when no page has the private value"
+  patch_config '.scopes.private_values = ["Personal", "Medical"]'
+  assert_contains "$(bash "$BUILD" "$ROWS_TOPICS")" "Private values no page uses: Medical." "private warning: names one unused value while another still matches"
   patch_config '.scopes.private_values = []'
-  assert_not_contains "$(bash "$BUILD" "$ROWS_TOPICS")" "No page is marked" "private warning: quiet when no private value is set"
+  assert_not_contains "$(bash "$BUILD" "$ROWS_TOPICS")" "Private values no page uses" "private warning: quiet when no private value is set"
 }
 
 test_lookup_body() {
@@ -150,6 +152,49 @@ test_name_conflict_changes_nothing() {
   assert_eq "$before" "$(state)" "conflict: nothing changed"
 }
 
+test_moved_hub_root() {
+  setup_topics; build "$ROWS_TOPICS"
+  local root="$NOTION_HUB_DIR"
+  NOTION_HUB_DIR="$root/" assert_exit 0 "root with a trailing slash: still ours" -- bash "$BUILD" "$ROWS_TOPICS"
+  mv "$root" "$T/moved"
+  NOTION_HUB_DIR="$T/moved" assert_exit 0 "moved root: refresh works" -- bash "$BUILD" "$ROWS_TOPICS"
+  assert_eq "homelab-backups,homelab-contracts,homelab-disks-power,homelab-network" "$(skill_names)" "moved root: same skills"
+  assert_contains "$(cat "$SKILLS/homelab-network/.notion-hub")" "/moved/homelab" "moved root: skill records the new place"
+}
+
+test_live_hub_keeps_its_name() {
+  setup_topics
+  mkdir -p "$SKILLS/homelab-network" "$NOTION_HUB_DIR/garden"
+  echo '{}' > "$NOTION_HUB_DIR/garden/config.json"
+  echo garden > "$SKILLS/homelab-network/SKILL.md"; printf '%s\n' "$NOTION_HUB_DIR/garden" > "$SKILLS/homelab-network/.notion-hub"
+  assert_exit 1 "another live hub's skill in the way: exits 1" -- bash "$BUILD" "$ROWS_TOPICS" homelab
+  assert_eq "garden" "$(skill homelab-network)" "another live hub's skill in the way: kept"
+}
+
+# fake_mv <pattern> <shell code>: put an mv first in PATH that runs the code when its source matches the pattern.
+fake_mv() {
+  mkdir -p "$T/bin"
+  printf '#!/bin/sh\ncase "$1" in %s) %s ;; esac\nexec /bin/mv "$@"\n' "$1" "$2" > "$T/bin/mv"
+  chmod +x "$T/bin/mv"
+}
+
+test_failed_swap_restores() {
+  local before rows case_ name match action
+  for case_ in "skill move fails|*/.notion-hub.*/homelab-network|exit 1" \
+    "index move fails|*/.index.md.*|exit 1" \
+    "killed half way|*/.notion-hub.*/homelab-network|kill -TERM \$PPID; exit 1"; do
+    IFS='|' read -r name match action <<<"$case_"
+    setup_topics; build "$ROWS_TOPICS"
+    rows="$(patch_rows 'map(if .properties.Topic == ["Contracts"] then .properties.Topic = ["Agreements"] else . end) | .[0].properties.Name = "New name"')"
+    before="$(state)"
+    fake_mv "$match" "$action"
+    assert_eq "failed" "$(PATH="$T/bin:$PATH" bash "$BUILD" "$rows" >/dev/null 2>&1 && echo ok || echo failed)" "swap, $name: build fails"
+    rm "$rows"
+    assert_eq "$before" "$(state)" "swap, $name: old skills and index restored"
+    assert_eq "0" "$(find "$SKILLS" -maxdepth 1 -name '.notion-hub*' | wc -l | tr -d ' ')" "swap, $name: nothing left over"
+  done
+}
+
 test_missing_columns_change_nothing() {
   setup_topics; build "$ROWS_TOPICS"
   local before rows; before="$(state)"
@@ -183,13 +228,14 @@ test_skills_dir_override() {
 
 test_no_leftovers() {
   setup_topics; build "$ROWS_TOPICS"
-  assert_eq "0" "$(find "$SKILLS" -maxdepth 1 -name '.notion-hub.*' | wc -l | tr -d ' ')" "no staging folder left"
+  assert_eq "0" "$(find "$SKILLS" -maxdepth 1 -name '.notion-hub*' | wc -l | tr -d ' ')" "no staging folder left"
 }
 
 test_one_skill_per_topic; test_off_without_topic_field
 test_description; test_description_ask; test_description_cap; test_description_yaml_safe
-test_private_never_leaks; test_untagged_hidden; test_no_private_pages_warns; test_lookup_body; test_separate_visibility_column
+test_private_never_leaks; test_untagged_hidden; test_unused_private_value_warns; test_lookup_body; test_separate_visibility_column
 test_rename_leaves_only_new; test_topic_unmapped_removes; test_other_skills_untouched; test_removed_hub_cleaned
-test_name_conflict_changes_nothing; test_missing_columns_change_nothing; test_same_slug
+test_name_conflict_changes_nothing; test_moved_hub_root; test_live_hub_keeps_its_name; test_failed_swap_restores
+test_missing_columns_change_nothing; test_same_slug
 test_index_header; test_skills_dir_override; test_no_leftovers
 finish
