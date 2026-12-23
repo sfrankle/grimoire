@@ -30,6 +30,10 @@ Ask the user one question at a time, as plain prose.
      If the hub splits this across two columns, such as an owner and an access column, propose merging them into one.
    - Map `load` options to `always` and `ask`.
      Anything else counts as auto.
+   Offer topic skills when the hub has a select or multi-select column naming each page's subject: map it as `fields.topic`.
+   Refresh then writes one skill per topic, and session start stops listing every page.
+   Say what changes for privacy: one private value hides a page whatever its other topics, and a page with no topic is hidden.
+   The same column may be both `topic` and `visibility`.
    Confirm the mapping with the user.
    Record `version` as 1, plus `hub.name`, `hub.database_url` and `hub.data_source` (the `collection://` ID).
 5. Ask which `visibility` values are private, and which folders may see private rows.

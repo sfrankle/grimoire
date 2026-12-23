@@ -1,0 +1,11 @@
+[
+  {"url": "https://www.notion.so/ttt1", "properties": {"Name": "NAS backup log", "Summary": "Nightly restic to B2", "Tags": ["backup", "restic"], "Topic": ["Backups"], "Agent access": "Agent owned"}},
+  {"url": "https://www.notion.so/ttt2", "properties": {"Name": "Restore drill", "Summary": "Quarterly restore steps", "Topic": ["Backups", "Disks & Power"], "Agent access": "Read only"}},
+  {"url": "https://www.notion.so/ttt3", "properties": {"Name": "Network layout", "Summary": "VLANs and DNS", "Tags": ["vlan"], "Topic": "Network", "Agent access": "Small edits"}},
+  {"url": "https://www.notion.so/ttt4", "properties": {"Name": "Medical notes", "Summary": "Appointments", "Tags": ["clinic"], "Topic": ["Personal"]}},
+  {"url": "https://www.notion.so/ttt5", "properties": {"Name": "Power bills", "Summary": "Rack power draw", "Tags": ["wattage"], "Topic": ["Disks & Power", "Personal"]}},
+  {"url": "https://www.notion.so/ttt6", "properties": {"Name": "Working style", "Summary": "Preferences for agents", "Load": "Always"}},
+  {"url": "https://www.notion.so/ttt7", "properties": {"Name": "Loose page", "Summary": "Nobody tagged this", "Tags": ["stray"]}},
+  {"url": "https://www.notion.so/ttt8", "properties": {"Name": "Warranty scans", "Summary": "Receipts", "Tags": ["receipt"], "Topic": ["Disks & Power"], "Load": "Only when asked"}},
+  {"url": "https://www.notion.so/ttt9", "properties": {"Name": "ISP contract", "Summary": "Terms", "Tags": ["isp"], "Topic": ["Contracts"], "Load": "Only when asked"}}
+]
