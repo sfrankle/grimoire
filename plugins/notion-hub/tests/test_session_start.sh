@@ -283,6 +283,49 @@ test_pointer_non_string() {
   assert_contains "$out" "Notion hub garden (garden): Line one Line two. Not loaded in this folder;" "pointer newline: one line, non-string name falls back to id"
 }
 
+# topics_hub: topic skills built, plus the hub rules and a private rules file.
+topics_hub() {
+  setup_topics
+  cp "$ROOT/examples/hubs/homelab/rules.md" "$HUB/rules.md"
+  echo "Private rule text" > "$HUB/rules.private.md"
+  build "$ROWS_TOPICS"
+}
+
+test_topics_shared_folder() {
+  topics_hub
+  local out; out="$(run_hook "$HOME/code/app")"
+  assert_contains "$out" "Topic skills: homelab-backups, homelab-contracts, homelab-disks-power, homelab-network." "topics: names every skill"
+  assert_contains "$out" "| Working style |" "topics: always row"
+  assert_eq "1" "$(rows_of "$out")" "topics: only the always row"
+  assert_not_contains "$out" "What goes to the hub" "topics: hub rules not printed"
+  assert_not_contains "$out" "Private rule text" "topics: private rules not printed"
+  assert_not_contains "$out" "Loose page" "topics: untagged page hidden"
+}
+
+test_topics_private_folder() {
+  topics_hub
+  local out; out="$(run_hook "$HOME/notes/personal")"
+  assert_contains "$out" "| Medical notes |" "topics private folder: private row"
+  assert_contains "$out" "| Power bills |" "topics private folder: row with a second topic"
+  assert_contains "$out" "| Loose page |" "topics private folder: untagged row"
+  assert_contains "$out" "Private rule text" "topics private folder: private rules"
+  assert_not_contains "$out" "| Network layout |" "topics private folder: shared rows stay in skills"
+}
+
+test_topics_pointer() {
+  topics_hub; patch_config '.hub.show_in = ["~/lab"]'
+  local out; out="$(run_hook "$HOME/code/app")"
+  assert_contains "$out" "Topic skills: homelab-backups" "topics outside show_in: names the skills"
+  assert_not_contains "$out" "Not loaded in this folder" "topics outside show_in: no pointer to list it"
+  assert_contains "$out" "| Working style |" "topics outside show_in: always row"
+}
+
+test_topics_need_refresh() {
+  setup_rules; build
+  patch_config '.fields.topic = "Topic"'
+  assert_contains "$(run_hook "$HOME/code/app")" "| Network layout |" "topics mapped but not built: full index still prints"
+}
+
 test_no_config; test_bad_config; test_no_jq; test_old_layout; test_no_index
 test_shared_folder; test_private_folder; test_prefix_not_match
 test_order; test_always_opt_in; test_string_private_paths; test_bad_scopes
@@ -290,4 +333,5 @@ test_cap; test_many_rows
 test_multi_routing_first; test_pointer_outside; test_pointer_no_private_leak; test_inside_show_in
 test_two_hubs_loaded_cap; test_one_bad_hub; test_no_index_one_hub
 test_cap_keeps_pointer_always; test_skipped_folder; test_rules_tab; test_pointer_non_string
+test_topics_shared_folder; test_topics_private_folder; test_topics_pointer; test_topics_need_refresh
 finish

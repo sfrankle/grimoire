@@ -1,12 +1,12 @@
 ---
 name: notion-refresh
-description: Use when the user asks to refresh, rebuild or update the Notion index, or when notion-setup or notion-save load it as their last step. Re-reads a hub database through its connector and rebuilds the local index.
+description: Use when the user asks to refresh, rebuild or update the Notion index, or when notion-setup, notion-save or a topic skill loads it. Re-reads a hub database through its connector and rebuilds the local index and topic skills.
 argument-hint: "[hub id]"
 ---
 
 # Notion refresh
 
-Rebuild a hub's `index.md` from its database.
+Rebuild a hub's `index.md` from its database, and its topic skills when `config.json` maps `fields.topic`.
 The hub root is `$NOTION_HUB_DIR`, or `~/.claude/notion-hub` when that is unset.
 A hub is a subfolder of the root with a `config.json`; its folder name is its id.
 Each hub uses the connector named in its `hub.connector`, or the Notion connector when that is unset.
@@ -25,5 +25,8 @@ For each hub:
    A single value is a string and a multi-select is an array of strings, decoded if the connector returns it as a JSON string.
 4. Run `build-index.sh rows.json <id>`, then delete `rows.json`.
    If it indexed fewer pages than you fetched, report both numbers.
+   If it fails, the old index and topic skills are still in place: report its message, and don't edit generated skills by hand.
+
 
 Report one result per hub, with its id and any failure.
+Pass on what the script prints about topic skills: pages hidden because they have no topic, which the user can tag, and a warning that no page is marked private.

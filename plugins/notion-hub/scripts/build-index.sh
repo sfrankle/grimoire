@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Usage: build-index.sh <rows.json> [hub]
 # Turns raw connector rows into index.md in that hub's folder.
+# When config.json maps fields.topic it also writes one skill per topic; see skills.sh.
 # With one hub the id may be left out; with several, name one.
-# On any error it prints one reason to stderr, exits 1 and leaves index.md as it was.
+# On any error it prints one reason to stderr, exits 1 and leaves index.md and the skills as they were.
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 . "$here/lib.sh"
+# shellcheck source=skills.sh
+. "$here/skills.sh"
 
 fail() {
   printf 'build-index: %s\n' "$1" >&2
@@ -25,8 +28,31 @@ config="$dir/config.json"
 jq -e --slurpfile cfg "$config" '$cfg[0].fields.title as $t | any(.[]; (.properties // {}) | has($t))' "$rows" >/dev/null 2>&1 \
   || fail "no row has the mapped title column, or the rows are malformed. Check config.json fields, index left unchanged."
 
+# With topics on, a renamed topic or visibility column would show private pages, so stop instead.
+missing="$(jq -r --slurpfile cfg "$config" '
+  . as $rows | $cfg[0].fields as $f
+  | if ($f.topic // "") == "" then empty else $f.topic, ($f.visibility // empty) end
+  | . as $col | select(any($rows[]; (.properties // {}) | has($col)) | not)' "$rows" | head -1)"
+[ -z "$missing" ] || fail "no row has the \"$missing\" column. Check config.json fields, nothing changed."
+
 tmp="$(mktemp "$dir/.index.md.XXXXXX")" || fail "cannot write to $dir."
-trap 'rm -f "$tmp"' EXIT
+pages="$tmp.pages"
+stage=""
+trap 'rm -f "$tmp" "$pages"; [ -z "$stage" ] || rm -rf "$stage"' EXIT
+
+jq --slurpfile cfg "$config" -f "$here/pages.jq" "$rows" > "$pages" 2>/dev/null \
+  || fail "could not map rows with the config, index left unchanged."
+
+topics_on=0
+names=""
+if [ -n "$(jq -r '.fields.topic // ""' "$config")" ]; then
+  topics_on=1
+  mkdir -p "$(skills_dir)" || fail "cannot write to $(skills_dir)."
+  stage="$(mktemp -d "$(skills_dir)/.notion-hub.XXXXXX")" || fail "cannot write to $(skills_dir)."
+  names="$(stage_skills "$pages" "$dir" "$stage")" || fail "could not write the topic skills, nothing changed."
+  taken="$(taken_skill "$dir" "$names")"
+  [ -z "$taken" ] || fail "$taken already exists and is not a notion-hub skill. Rename it or the topic, nothing changed."
+fi
 
 name="$(hub_name "$dir")"
 url="$(jq -r '.hub.database_url // ""' "$config")"
@@ -34,53 +60,47 @@ url="$(jq -r '.hub.database_url // ""' "$config")"
 {
   printf '# Notion hub index: %s\n\n' "$name"
   printf 'Built %s from %s. If that is more than a week ago, suggest /notion-refresh.\n' "$(date +%Y-%m-%d)" "$url"
+  if [ "$topics_on" = 1 ]; then
+    list="$(printf '%s\n' "$names" | paste -sd, - | sed 's/,/, /g')"
+    printf 'Topic skills: %s.\n' "${list:-none}"
+    printf 'Before answering anything a topic covers, load its skill: it looks the pages up live.\n'
+  fi
   cat <<'HEADER'
 Row flags: shared|private / always|auto|ask / ro|edit|own.
 always = fetch before your first answer. auto = fetch when the task matches the title, summary or keywords. ask = fetch only when the user names it.
 ro = never edit, propose changes in chat. edit = smallest edit to the right section. own = agent-owned, keep current.
 
 HEADER
-  jq -r --slurpfile cfg "$config" '
-    $cfg[0] as $c
-    | ($c.fields // {}) as $f
-    | ($c.values // {}) as $v
-    | def arr: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
-      ($c.scopes.private_values | arr) as $priv
-    | def prop($k): if $f[$k] == null then [] else (.properties // {})[$f[$k]] | arr end;
-      def hit($vals; $set): ($set | arr) as $s | any($vals[]; . as $x | ($s | index($x)) != null);
-      def norm: tostring | gsub("\\|"; "/") | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "");
-      def opt($k): (prop($k) | map(norm) | map(select(. != "")) | join(", "))
-        | if . == "" then empty else "\($k): \(.)" end;
-    [ .[]
-      | (prop("visibility")) as $vis
-      | (prop("load")) as $load
-      | (prop("edit")) as $edit
-      | (prop("title") | join(" ") | norm) as $title
-      | { title: $title,
-          line: ([
-            ( ((if ($vis | length) > 0 and all($vis[]; . as $x | ($priv | index($x)) != null)
-                then "private" else "shared" end)
-              + "/"
-              + (if hit($load; $v.load.always) then "always"
-                 elif hit($load; $v.load.ask) then "ask" else "auto" end)
-              + "/"
-              + (if hit($edit; $v.edit.small_edits) then "edit"
-                 elif hit($edit; $v.edit.agent_owned) then "own" else "ro" end)) ),
-            $title,
-            (prop("summary") | join(" ") | norm),
-            (opt("category")),
-            (opt("keywords")),
-            ((.url // "") | norm)
-          ] | join(" | ")) }
-    ]
-    | sort_by(.title | ascii_downcase)
-    | .[] | "- " + .line
-  ' "$rows"
+  jq -r '
+    def norm: gsub("\\|"; "/") | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "");
+    def opt($k; $v): if $v == "" then empty else "\($k): \($v)" end;
+    sort_by(.title | ascii_downcase)
+    | .[]
+    | "- " + ([
+        (if .private then "private" else "shared" end) + "/" + .load + "/" + .edit,
+        .title, .summary,
+        opt("category"; .category | join(", ")),
+        opt("topic"; .topics | map(norm) | join(", ")),
+        opt("keywords"; .keywords | join(", ")),
+        .url
+      ] | join(" | "))
+  ' "$pages"
 } > "$tmp" 2>/dev/null || fail "could not map rows with the config, index left unchanged."
 
 count="$(grep -c '^- ' "$tmp")"
 [ "$count" -gt 0 ] || fail "no rows produced, index left unchanged."
 
+swap_skills "$dir" "$stage" || fail "could not replace the topic skills in $(skills_dir). Run the refresh again."
 mv "$tmp" "$dir/index.md" || fail "could not write index.md."
-trap - EXIT
 printf 'Indexed %s pages.\n' "$count"
+if [ "$topics_on" = 1 ]; then
+  printf 'Topic skills: %s.\n' "${list:-none}"
+  untagged="$(jq -r 'map(select(.untagged) | .title) | join("; ")' "$pages")"
+  [ -z "$untagged" ] || printf 'Hidden, no topic: %s.\n' "$untagged"
+  # A renamed private option would turn every private page into a shared one, so say when none matched.
+  unmarked="$(jq -r --slurpfile cfg "$config" '
+    ($cfg[0].scopes.private_values // [] | if type == "array" then . else [.] end) as $priv
+    | select(($priv | length) > 0 and (any(.[]; .private and (.untagged | not)) | not))
+    | $priv | join(", ")' "$pages")"
+  [ -z "$unmarked" ] || printf 'No page is marked private (%s). If that is unexpected, check scopes.private_values.\n' "$unmarked"
+fi

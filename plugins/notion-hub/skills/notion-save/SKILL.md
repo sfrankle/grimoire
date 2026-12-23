@@ -23,6 +23,7 @@ Each hub's `saves` in `config.json` says when Claude may write without asking:
 When the user ran this skill or asked for the save, their request is the yes.
 
 0. With several hubs, pick a hub for each fact using the top-level `rules.md`.
+   Read that hub's `rules.md`; the session start does not print it for a hub with topic skills.
 1. Pick the facts worth keeping, or read the note the user names.
    Save only what the user asked for, or settled facts that hub's `rules.md` says belong in it.
 2. Match each fact to a row from `scoped-index.sh <id>` and fetch that page.
@@ -34,6 +35,9 @@ When the user ran this skill or asked for the save, their request is the yes.
    Set the edit field to a `values.edit.agent_owned` value, and stop if none is mapped.
 5. Fill the fields named in `fields`, reusing existing options:
    - `visibility`: a private value for anything personal or unclear; a personal fact never goes in a shared page.
+   - `topic`, when mapped: one or more existing options that fit.
+     Ask before adding a new option, since each one becomes a skill.
+     A page left without a topic is hidden, and one private value hides a page whatever its other topics.
    - `load`: leave it auto; set an `always` value only after the user agrees, since it costs every session.
    - `summary`: the facts themselves, such as "NAS backs up nightly at 02:00 to B2", not "Notes about backups".
    - `keywords`: words a future task would contain.

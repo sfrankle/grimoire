@@ -4,6 +4,7 @@
 # Always exits 0 and prints nothing to stderr.
 #
 # A hub whose hub.show_in does not match this folder prints one pointer line and its in-scope always rows.
+# A hub with topic skills prints its heading, index header, always rows and in-scope private rows, in every folder.
 # Every other hub prints its heading, rules, index header and rows.
 #
 # Output cap: Claude Code caps a hook's plain stdout at 10,000 characters.
@@ -33,14 +34,15 @@ fixed_file() {
   awk -v b="$1" '{ print b "\tF\t" $0 } END { print b "\tF\t" }' "$2"
 }
 
-# rows <block> loaded|pointer <index.md>: the in-scope rows as records (call scope_setup first).
-# Pointer mode keeps only the always rows.
+# rows <block> loaded|topics|pointer <index.md>: the in-scope rows as records (call scope_setup first).
+# Pointer mode keeps only the always rows; topics mode keeps those and the private rows, which no skill covers.
 rows() {
   scoped_rows "$3" | awk -v b="$1" -v mode="$2" '
     {
       split($2, f, "/")
       k = (f[2] == "always") ? "0" : (f[2] == "ask") ? "2" : "1"
       if (mode == "pointer" && k != "0") next
+      if (mode == "topics" && k != "0" && f[1] != "private") next
       print b "\t" k "\t" $0
     }'
 }
@@ -63,6 +65,19 @@ loaded_hub() {
   rows "$b" loaded "$d/index.md"
 }
 
+# A hub with topic skills: heading, private rules, index header, then the rows no skill covers.
+# The skills load in every folder, so hub.show_in does not apply, and notion-save reads the hub's rules.md itself.
+# Usage: topics_hub <block> <dir> <id> <name>
+topics_hub() {
+  local b="$1" d="$2" id="$3" name="$4"
+  fixed "$b" "## Notion hub: $name ($id)"
+  fixed "$b" ""
+  [ "$SCOPE_IN" = 1 ] && [ -f "$d/rules.private.md" ] && fixed_file "$b" "$d/rules.private.md"
+  fixed "$b" "$(awk '/^- /{exit} NR > 2 {print}' "$d/index.md")"
+  fixed "$b" ""
+  rows "$b" topics "$d/index.md"
+}
+
 # A hub not shown in this folder: one pointer line, then its in-scope always rows.
 # Usage: pointer_hub <block> <dir> <id> <name>
 pointer_hub() {
@@ -81,7 +96,10 @@ hub() {
   local id name
   id="$(hub_id "$2")"
   name="$(hub_name "$2")"
-  if shown_here "$2/config.json"; then
+  # Follow what the last refresh built, not config.json, so an edit without a refresh never hides pages.
+  if grep -q '^Topic skills: ' "$2/index.md"; then
+    topics_hub "$1" "$2" "$id" "$name"
+  elif shown_here "$2/config.json"; then
     loaded_hub "$1" "$2" "$id" "$name"
   else
     pointer_hub "$1" "$2" "$id" "$name"

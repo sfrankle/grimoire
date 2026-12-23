@@ -33,6 +33,35 @@ Saving goes the other way.
 Claude also saves unasked where a hub's `saves` allows it: updating its own pages, and creating new ones.
 Pages marked `ro` or `edit` always wait for you.
 
+## Topic skills
+
+An index of every page costs context in every session, and grows with the hub.
+Map a column to `fields.topic` in `config.json` and `/notion-refresh` writes one small skill per topic instead, such as `homelab-backups` and `homelab-network`.
+Claude loads a topic's skill when a task touches it, in any folder, and the skill looks the pages up in Notion there and then.
+
+- **Session start** prints your routing rules, the names of the topic skills and the `always` pages.
+  `hub.show_in` no longer applies to that hub, and `/notion-save` reads the hub's `rules.md` itself.
+- **No page list is stored in a skill**, so a new or edited page is found without a refresh.
+  Only the list of topics and each skill's description can go stale.
+- **Refresh makes the skills match Notion**: a renamed topic gets a new skill and the old one goes.
+  If anything fails, the old skills and index stay as they were.
+- **Where they go**: `~/.claude/skills/<hub id>-<topic>/`, or under `$NOTION_HUB_SKILLS_DIR`.
+  Each has a `.notion-hub` file, and refresh only ever replaces or deletes folders that have one.
+- **On-request pages** stay out of the descriptions, unless a topic has nothing else.
+
+Privacy is stricter with topics on:
+
+- One private value makes a page private, whatever other topics it has.
+- A page with no topic is hidden too, and refresh names it so you can tag it.
+- Private pages never appear in a skill, and its lookup filters them out.
+  In your private folders, session start lists them as before.
+- Refresh stops when the topic or visibility column is missing, and warns when no page is marked private.
+
+This keeps private pages out of what Claude is shown.
+It is not access control: the connector can still find them if Claude searches Notion directly.
+
+To turn topics off, remove `fields.topic` and refresh.
+
 ## Why it works this way
 
 Each column in the hub answers a question Claude would otherwise have to guess.
@@ -127,7 +156,7 @@ At the top level:
 
 In each hub's folder, such as `homelab/`:
 
-- `config.json`: where the hub is, which connector it uses, which folders show it, which columns and values map to the flags, which values are private, when Claude may save unasked (`saves`), and defaults for new pages.
+- `config.json`: where the hub is, which connector it uses, which folders show it, which columns and values map to the flags and topics, which values are private, when Claude may save unasked (`saves`), and defaults for new pages.
   See `examples/hubs/homelab/config.json`.
 - `rules.md`: that hub's rules in plain language, such as what goes in it, what goes elsewhere, and when to save.
   See `examples/hubs/homelab/rules.md`.

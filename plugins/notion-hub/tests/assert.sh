@@ -37,6 +37,7 @@ HOOK="$ROOT/scripts/session-start.sh"
 SCOPED="$ROOT/scripts/scoped-index.sh"
 ROWS="$ROOT/tests/fixtures/rows.json"
 ROWS_GARDEN="$ROOT/tests/fixtures/rows-garden.json"
+ROWS_TOPICS="$ROOT/tests/fixtures/rows-topics.json"
 TMPS=""
 
 # setup: fresh HOME and hub root holding one hub, homelab, with the example config.
@@ -60,6 +61,18 @@ setup_multi() {
   done
   cp "$ROOT/examples/rules.md" "$NOTION_HUB_DIR/rules.md"
 }
+
+# setup_topics: the homelab hub with topic skills on and one Topic column that also marks private pages.
+# Sets SKILLS, the folder generated skills land in.
+setup_topics() {
+  setup
+  unset NOTION_HUB_SKILLS_DIR
+  SKILLS="$HOME/.claude/skills"
+  patch_config '.fields.topic = "Topic" | .fields.visibility = "Topic"'
+}
+
+# patch_rows '<jq filter>': print the path of a changed copy of the topic fixture.
+patch_rows() { jq "$1" "$ROWS_TOPICS" > "$T/rows.json" && printf '%s\n' "$T/rows.json"; }
 
 # Called from the EXIT trap below.
 # shellcheck disable=SC2329
