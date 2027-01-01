@@ -22,6 +22,11 @@
       "description": "One-line conventional commits with the harness's co-author trailer."
     },
     {
+      "name": "recipes",
+      "source": "./plugins/recipes",
+      "description": "Keep recipes and cooking preferences in Notion, and cook from them with Claude."
+    },
+    {
       "name": "notion-hub",
       "source": "./plugins/notion-hub",
       "description": "Use Notion databases as your agent's long-term memory index, one hub per workspace."

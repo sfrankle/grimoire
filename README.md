@@ -15,6 +15,7 @@ Skills and plugins I use with coding agents.
 - **hourglass**: hooks log when you work in mapped folders; `/hourglass` turns the pings into a confirmed yearly hours ledger.
 - **notion-hub**: uses a Notion database as an agent's long-term memory index, with `/notion-setup`, `/notion-refresh` and `/notion-save`.
 - **productivity**: `/handoff` writes a handoff document so a fresh session can continue the work.
+- **recipes**: keeps recipes and cooking preferences in Notion; a `config.md` beside the skill says which Notion.
 - **terminal**: `commit` writes a one-line Conventional Commit with the harness's co-author trailer.
 
 ## Other agents

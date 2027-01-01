@@ -1,0 +1,8 @@
+{
+  "name": "recipes",
+  "version": "0.1.0",
+  "description": "Keep recipes and cooking preferences in Notion, and cook from them with Claude.",
+  "author": { "name": "sfrankle" },
+  "repository": "https://github.com/sfrankle/grimoire",
+  "license": "MIT"
+}
